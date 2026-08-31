@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>대한민국 지리적 표시제(GI) 등록 특산물 대지도</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+    <style>
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            padding: 2px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+        }
+        .leaflet-popup-content {
+            margin: 10px 12px;
+            font-family: inherit;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans h-screen flex flex-col overflow-hidden">
+
+    <!-- Header Navbar -->
+    <header class="bg-emerald-900 text-white px-4 md:px-6 py-3.5 shadow-md flex-shrink-0 flex justify-between items-center z-10">
+        <div class="flex items-center space-x-3">
+            <div class="bg-amber-400 text-emerald-950 font-black px-2.5 py-1 rounded text-xs uppercase tracking-wider flex items-center gap-1">
+                <i class="fa-solid fa-stamp"></i> PGI Korea
+            </div>
+            <div>
+                <h1 class="text-lg md:text-xl font-bold tracking-tight">대한민국 지리적 표시 등록 특산물 대지도</h1>
+                <p class="text-xs text-emerald-200 hidden sm:block">농산물 · 임산물 · 수산물 · 가공품 지리적 표시제(PGI) 전체 등록 현황</p>
+            </div>
+        </div>
+        <div class="text-xs md:text-sm bg-emerald-950/70 border border-emerald-700/60 px-3 py-1.5 rounded-lg flex items-center gap-2">
+            <i class="fa-solid fa-location-dot text-amber-300"></i>
+            <span>총 등록 표시 항목: <strong id="total-count" class="text-amber-300 font-bold">0</strong>개</span>
+        </div>
+    </header>
+
+    <!-- Main Content Layout -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+        <!-- Sidebar Panel -->
+        <aside class="w-full lg:w-96 bg-white border-r border-slate-200 flex flex-col h-2/5 lg:h-full z-10 shadow-lg">
+            
+            <!-- Filters & Search -->
+            <div class="p-3.5 border-b border-slate-100 bg-slate-50 space-y-2.5 flex-shrink-0">
+                <!-- Search Box -->
+                <div class="relative">
+                    <input type="text" id="search-input" placeholder="특산물명, 지역명, 지형/기후 검색..." 
+                           class="w-full pl-9 pr-8 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+                    <button id="clear-search" class="hidden absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600">
+                        <i class="fa-solid fa-circle-xmark text-sm"></i>
+                    </button>
+                </div>
+
+                <!-- Region Filter Select -->
+                <div class="flex gap-2 text-xs">
+                    <select id="region-select" class="w-1/2 p-1.5 bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                        <option value="all">전체 광역지자체</option>
+                        <option value="경기">경기도 / 인천</option>
+                        <option value="강원">강원특별자치도</option>
+                        <option value="충북">충청북도</option>
+                        <option value="충남">충청남도 / 세종</option>
+                        <option value="전북">전북특별자치도</option>
+                        <option value="전남">전라남도</option>
+                        <option value="경북">경상북도 / 대구</option>
+                        <option value="경남">경상남도 / 부산</option>
+                        <option value="제주">제주특별자치도</option>
+                        <option value="전국">전국 / 광역연합</option>
+                    </select>
+
+                    <select id="sort-select" class="w-1/2 p-1.5 bg-white border border-slate-300 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                        <option value="reg">등록순 정렬</option>
+                        <option value="name">가나다순 정렬</option>
+                        <option value="region">지역별 정렬</option>
+                    </select>
+                </div>
+
+                <!-- Category Tabs -->
+                <div class="flex gap-1 overflow-x-auto pb-1 text-xs" id="category-buttons">
+                    <button data-cat="all" class="cat-btn bg-emerald-700 text-white px-2.5 py-1 rounded-full font-medium whitespace-nowrap shadow-sm">전체</button>
+                    <button data-cat="농산물" class="cat-btn bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 px-2.5 py-1 rounded-full font-medium whitespace-nowrap">농산물</button>
+                    <button data-cat="임산물" class="cat-btn bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 px-2.5 py-1 rounded-full font-medium whitespace-nowrap">임산물</button>
+                    <button data-cat="수산물" class="cat-btn bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 px-2.5 py-1 rounded-full font-medium whitespace-nowrap">수산물</button>
+                    <button data-cat="가공품" class="cat-btn bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 px-2.5 py-1 rounded-full font-medium whitespace-nowrap">가공품</button>
+                </div>
+            </div>
+
+            <!-- List Container -->
+            <div class="flex-1 overflow-y-auto p-2.5 space-y-2" id="product-list">
+                <!-- Dynamically Populated -->
+            </div>
+        </aside>
+
+        <!-- Map & Detail Modal View -->
+        <main class="flex-1 h-3/5 lg:h-full relative">
+            <div id="map"></div>
+
+            <!-- Floating Detail Card -->
+            <div id="detail-card" class="hidden absolute bottom-3 left-3 right-3 lg:left-auto lg:right-5 lg:top-5 lg:bottom-auto lg:w-96 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200 p-4 lg:p-5 z-20 transition-all duration-300 max-h-[82vh] overflow-y-auto">
+                <div class="flex justify-between items-start mb-2.5">
+                    <div>
+                        <div class="flex items-center space-x-1.5 flex-wrap gap-y-1">
+                            <span id="card-badge" class="px-2 py-0.5 text-[11px] font-bold rounded bg-emerald-100 text-emerald-800">농산물 제1호</span>
+                            <span id="card-authority" class="px-2 py-0.5 text-[11px] font-medium rounded bg-slate-100 text-slate-600">국립농산물품질관리원</span>
+                        </div>
+                        <h2 id="card-name" class="text-xl lg:text-2xl font-black text-slate-900 mt-1">보성녹차</h2>
+                    </div>
+                    <button id="close-card-btn" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg transition">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center text-xs lg:text-sm text-slate-600 mb-3 font-medium">
+                    <i class="fa-solid fa-location-dot text-emerald-600 mr-1.5"></i>
+                    <span id="card-region">전라남도 보성군</span>
+                </div>
+
+                <!-- Visual Box -->
+                <div id="card-image-box" class="w-full h-28 lg:h-32 rounded-xl flex flex-col items-center justify-center text-emerald-700 mb-3 border relative overflow-hidden transition-colors">
+                    <i id="card-icon" class="fa-solid fa-leaf text-3xl lg:text-4xl mb-1"></i>
+                    <span id="card-subtext" class="text-xs font-semibold text-slate-700">대한민국 지리적 표시 등록품</span>
+                </div>
+
+                <div class="space-y-3 text-xs lg:text-sm">
+                    <!-- Geographical & Climatic Background -->
+                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-1.5 mb-1 text-xs">
+                            <i class="fa-solid fa-mountain-sun text-amber-500"></i>
+                            지리적·기후적 배경
+                        </h3>
+                        <p id="card-geo-bg" class="text-slate-600 leading-relaxed text-xs">
+                            내용 출력
+                        </p>
+                    </div>
+
+                    <!-- Characteristics -->
+                    <div>
+                        <h3 class="font-bold text-slate-800 flex items-center gap-1.5 mb-1 text-xs">
+                            <i class="fa-solid fa-award text-emerald-600"></i>
+                            품질적 특징 및 명성
+                        </h3>
+                        <p id="card-features" class="text-slate-600 leading-relaxed text-xs">
+                            내용 출력
+                        </p>
+                    </div>
+
+                    <!-- Season -->
+                    <div class="pt-2 border-t border-slate-100 flex justify-between text-xs text-slate-500">
+                        <span><strong class="text-slate-700">주 생산/제철:</strong> <span id="card-season">-</span></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Map View Controls -->
+            <div class="absolute top-4 right-4 z-10 flex flex-col gap-2">
+                <button id="reset-map-btn" class="bg-white/90 hover:bg-white text-slate-700 px-3 py-2 rounded-lg shadow-md border border-slate-200 text-xs font-bold flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-rotate-right text-emerald-600"></i> 전체 지도 복원
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <!-- Data and App Script -->
+    <script>
+        // Comprehensive Dataset of Registered Geographical Indications (GI/PGI) in South Korea
+        const giDatabase = [
+            // ==================== 농산물 및 가공품 (농림축산식품부 / 국립농산물품질관리원) ====================
+            {
+                id: "a1",
+                regNo: "농산물 제1호",
+                authority: "농림축산식품부",
+                name: "보성녹차",
+                category: "농산물",
+                regionGroup: "전남",
+                region: "전라남도 보성군",
+                lat: 34.7714, lng: 127.0799,
+                icon: "fa-leaf", color: "#059669",
+                geoBackground: "해양성 기후와 대륙성 기후가 교차하는 계곡 지형으로, 차나무 성장에 필수적인 자욱한 안개와 연중 높은 습도, 풍부한 일조량이 조화를 이룹니다.",
+                features: "아미노산과 카테킨 성분이 풍부하여 감칠맛이 깊고 녹차 특유의 은은한 향과 빛깔이 뛰어납니다.",
+                season: "4월 ~ 5월 (우전, 세작, 중작)"
+            },
+            {
+                id: "a2",
+                regNo: "농산물 제2호",
+                authority: "농림축산식품부",
+                name: "하동녹차",
+                category: "농산물",
+                regionGroup: "경남",
+                region: "경상남도 하동군",
+                lat: 35.2389, lng: 127.7297,
+                icon: "fa-plant-wilt", color: "#16a34a",
+                geoBackground: "지리산 자락과 섬진강이 접하는 경사지에 위치하여 배수가 양호하고, 야생 차나무가 자라기에 적합한 사질양토와 강바람 안개가 발달했습니다.",
+                features: "신라시대부터 시작된 신비로운 야생 차밭의 수제 떢차 및 수제 수제 덖음 차 기술로 맛이 은은하고 부드럽습니다.",
+                season: "4월 ~ 5월"
+            },
+            {
+                id: "a3",
+                regNo: "농산물 제3호",
+                authority: "농림축산식품부",
+                name: "고려홍삼",
+                category: "가공품",
+                regionGroup: "전국",
+                region: "대한민국 전역",
+                lat: 36.3504, lng: 127.3845,
+                icon: "fa-capsules", color: "#b91c1c",
+                geoBackground: "사계절이 명확하고 최적의 기후 조건을 갖춘 한반도의 사질양토에서 재배된 4~6년근 수삼만을 엄선하여 전통 방식으로 증포 가공합니다.",
+                features: "사포닌(진세노사이드) 종류와 함량이 세계 타국 삼 대비 월등히 우수하여 면역력 증진 및 피로 회복에 탁월합니다.",
+                season: "연중"
+            },
+            {
+                id: "a4",
+                regNo: "농산물 제4호",
+                authority: "농림축산식품부",
+                name: "고려백삼",
+                category: "가공품",
+                regionGroup: "전국",
+                region: "대한민국 전역",
+                lat: 36.5000, lng: 127.5000,
+                icon: "fa-mortar-pestle", color: "#a16207",
+                geoBackground: "한반도 고유의 기후 환경에서 생산된 수삼의 껍질을 벗기거나 벗기지 않고 그대로 말려 보존한 한방 명품입니다.",
+                features: "원형이 잘 보존되며 은은한 삼 향과 더불어 한방 약재 및 건강 보조 재료로 귀하게 쓰입니다.",
+                season: "연중"
+            },
+            {
+                id: "a5",
+                regNo: "농산물 제5호",
+                authority: "농림축산식품부",
+                name: "고려태극삼",
+                category: "가공품",
+                regionGroup: "전국",
+                region: "대한민국 전역",
+                lat: 36.6000, lng: 127.4000,
+                icon: "fa-vial", color: "#c2410c",
+                geoBackground: "수삼을 물로 열두어 익혀 말린 중간 형태의 삼으로, 한국 고유의 가공 지혜가 담겨 있습니다.",
+                features: "홍삼과 백삼의 장점을 두루 갖추고 있으며 장기 보존성과 영양 성분 유지가 뛰어납니다.",
+                season: "연중"
+            },
+            {
+                id: "a6",
+                regNo: "농산물 제12호",
+                authority: "농림축산식품부",
+                name: "이천쌀",
+                category: "농산물",
+                regionGroup: "경기",
+                region: "경기도 이천시",
+                lat: 37.2723, lng: 127.4350,
+                icon: "fa-bowl-rice", color: "#d97706",
+                geoBackground: "임진강·남한강 수계의 비옥한 점토질 토양과 결실기의 높은 일조량, 유기물 함량이 풍부한 깨끗한 지하수 환경을 보유하고 있습니다.",
+                features: "임금님 수라상에 진상되던 쌀로, 밥을 지었을 때 윤기와 찰기가 우수하고 식은 후에도 부드러운 식감이 지속됩니다.",
+                season: "9월 ~ 10월"
+            },
+            {
+                id: "a7",
+                regNo: "농산물 제13호",
+                authority: "농림축산식품부",
+                name: "철원쌀",
+                category: "농산물",
+                regionGroup: "강원",
+                region: "강원특별자치도 철원군",
+                lat: 38.1466, lng: 127.3134,
+                icon: "fa-wheat-awn", color: "#ca8a04",
+                geoBackground: "현무암 풍화 대지인 비옥한 철원평야의 현무암 점토질 토양과 깨끗한 한탄강 수자원, 큰 주야간 일교차가 특징입니다.",
+                features: "병충해가 적고 밥맛을 결정짓는 아밀로스 함량이 적절하여 매우 쫀득하고 고소한 맛을 냅니다.",
+                season: "9월 ~ 10월"
+            },
+            {
+                id: "a8",
+                regNo: "농산물 제14호",
+                authority: "농림축산식품부",
+                name: "순창전통고추장",
+                category: "가공품",
+                regionGroup: "전북",
+                region: "전북특별자치도 순창군",
+                lat: 35.3744, lng: 127.1376,
+                icon: "fa-jar", color: "#dc2626",
+                geoBackground: "노령산맥 안쪽 분지 지형으로 연평균 습도 72~73%와 잔잔한 바람 환경을 형성하여 효모와 발효 균주의 활성에 최적입니다.",
+                features: "은은하게 단맛과 알싸한 매운맛이 완벽히 어우러져 깊은 맛을 자랑하는 한국 대표 발효 장류입니다.",
+                season: "연중 (가을~겨울 담금)"
+            },
+            {
+                id: "a9",
+                regNo: "농산물 제15호",
+                authority: "농림축산식품부",
+                name: "괴산고추",
+                category: "농산물",
+                regionGroup: "충북",
+                region: "충청북도 괴산군",
+                lat: 36.8153, lng: 127.7866,
+                icon: "fa-pepper-hot", color: "#ef4444",
+                geoBackground: "속리산 및 군자산으로 둘러싸인 청정 고랭지 지역으로 일교차가 크고 일조량이 풍부합니다.",
+                features: "빛깔이 붉고 선명하며 과피가 두꺼워 고춧가루 생산량이 많고 맛이 알싸하면서도 단맛이 돕니다.",
+                season: "8월 ~ 10월"
+            },
+            {
+                id: "a10",
+                regNo: "농산물 제25호",
+                authority: "농림축산식품부",
+                name: "청양고추",
+                category: "농산물",
+                regionGroup: "충남",
+                region: "충청남도 청양군",
+                lat: 36.4593, lng: 126.8021,
+                icon: "fa-pepper-hot", color: "#b91c1c",
+                geoBackground: "칠갑산 청정 구릉 지대와 금강 상류의 유기물이 풍부한 토양 및 높은 일교차 조건을 갖추고 있습니다.",
+                features: "캡사이신 함량이 높아 매운맛이 강렬하면서도 뒷맛이 깔끔하여 각종 요리의 감칠맛을 더해줍니다.",
+                season: "7월 ~ 10월"
+            },
+            {
+                id: "a11",
+                regNo: "농산물 제27호",
+                authority: "농림축산식품부",
+                name: "횡성한우",
+                category: "농산물",
+                regionGroup: "강원",
+                region: "강원특별자치도 횡성군",
+                lat: 37.4912, lng: 127.9850,
+                icon: "fa-cow", color: "#991b1b",
+                geoBackground: "치악산과 태백산맥 줄기의 해발 고도가 높은 분지 지형으로 일교차가 크며 맑은 물과 사료 자원이 풍부합니다.",
+                features: "체내 지방 축적이 균일하게 일어납니다. 육질이 부드럽고 촘촘한 마블링과 고급스러운 풍미를 자랑합니다.",
+                season: "연중"
+            },
+            {
+                id: "a12",
+                regNo: "농산물 제32호",
+                authority: "농림축산식품부",
+                name: "성주참외",
+                category: "농산물",
+                regionGroup: "경북",
+                region: "경상북도 성주군",
+                lat: 35.9192, lng: 128.2854,
+                icon: "fa-lemon", color: "#eab308",
+                geoBackground: "가야산 자락의 지하수가 풍부하고 토양이 비옥하며 겨울철 기온이 온난하고 일조량이 독보적으로 뛰어납니다.",
+                features: "노란 빛깔이 선명하고 과육이 단단하며 당도가 매우 높아 국내 참외 시장의 독보적 위상을 가집니다.",
+                season: "3월 ~ 8월"
+            },
+            {
+                id: "a13",
+                regNo: "농산물 제36호",
+                authority: "농림축산식품부",
+                name: "의성마늘",
+                category: "농산물",
+                regionGroup: "경북",
+                region: "경상북도 의성군",
+                lat: 36.3527, lng: 128.6970,
+                icon: "fa-cubes-stacked", color: "#78350f",
+                geoBackground: "혈암 및 화산회토 기반의 토양과 건조한 기후, 겨울철 혹한과 가을철 일교차가 한지형 마늘 재배에 최적입니다.",
+                features: "즙이 많고 매운맛과 알리신 성분이 강하며 저장성이 매우 뛰어난 6쪽 마늘의 대명사입니다.",
+                season: "6월 ~ 7월"
+            },
+            {
+                id: "a14",
+                regNo: "농산물 제38호",
+                authority: "농림축산식품부",
+                name: "나주배",
+                category: "농산물",
+                regionGroup: "전남",
+                region: "전라남도 나주시",
+                lat: 35.0158, lng: 126.7108,
+                icon: "fa-apple-whole", color: "#f59e0b",
+                geoBackground: "영산강 유역의 풍부한 평야 지대와 황토 질 토양, 성숙기인 가을철의 온난하고 넉넉한 햇볕이 작용합니다.",
+                features: "과즙이 풍부하고 석세포가 적어 씹는 맛이 부드러우며 당도가 높아 명품 과실로 꼽힙니다.",
+                season: "9월 ~ 10월"
+            },
+            {
+                id: "a15",
+                regNo: "농산물 제41호",
+                authority: "농림축산식품부",
+                name: "제주한라봉",
+                category: "농산물",
+                regionGroup: "제주",
+                region: "제주특별자치도",
+                lat: 33.3617, lng: 126.5292,
+                icon: "fa-lemon", color: "#f97316",
+                geoBackground: "한라산 자락의 배수가 뛰어난 화산회토 지질과 온난한 해양성 기후, 풍부한 따뜻한 햇살을 받습니다.",
+                features: "꼭지가 튀어나온 외형이 독특하며 과육이 매우 상큼하고 알갱이가 탱글탱글하여 당도가 높습니다.",
+                season: "12월 ~ 3월"
+            },
+            {
+                id: "a16",
+                regNo: "농산물 제43호",
+                authority: "농림축산식품부",
+                name: "여수돌산갓",
+                category: "농산물",
+                regionGroup: "전남",
+                region: "전라남도 여수시 돌산읍",
+                lat: 34.6200, lng: 127.7500,
+                icon: "fa-seedling", color: "#15803d",
+                geoBackground: "돌산도의 따뜻한 해양성 기후와 알칼리성 사질토, 남해의 강한 해풍을 맞고 자랍니다.",
+                features: "섬유질이 적어 부드럽고 매운맛이 적당하며 돌산갓김치로 가공 시 특유의 알싸함이 더욱 뛰어납니다.",
+                season: "10월 ~ 4월"
+            },
+            {
+                id: "a17",
+                regNo: "농산물 제47호",
+                authority: "농림축산식품부",
+                name: "밀양얼음골사과",
+                category: "농산물",
+                regionGroup: "경남",
+                region: "경상남도 밀양시 산내면",
+                lat: 35.5688, lng: 128.9880,
+                icon: "fa-apple-whole", color: "#dc2626",
+                geoBackground: "한여름에도 얼음이 어는 얼음골의 미기후 효과와 사방이 산으로 둘러싸여 일교차가 일년 내내 극심한 미기후 조건을 갖고 있습니다.",
+                features: "당도가 매우 높고 과육 내에 꿀(밀도)이 가득 차 있으며 식감이 과즙과 함께 매우 아삭합니다.",
+                season: "10월 ~ 11월"
+            },
+            {
+                id: "a18",
+                regNo: "농산물 제51호",
+                authority: "농림축산식품부",
+                name: "고창복분자주",
+                category: "가공품",
+                regionGroup: "전북",
+                region: "전북특별자치도 고창군",
+                lat: 35.4358, lng: 126.7020,
+                icon: "fa-wine-bottle", color: "#7c2d12",
+                geoBackground: "선운산 도립공원 인근의 해풍과 미네랄이 풍부한 황토에서 수확한 야생 복분자를 원료로 사용합니다.",
+                features: "전통 옹기 발효 기법을 거쳐 맛이 달콤하고 진하며 활력 증진 및 기력 회복 전통주로 이름 높습니다.",
+                season: "연중"
+            },
+            {
+                id: "a19",
+                regNo: "농산물 제70호",
+                authority: "농림축산식품부",
+                name: "한산모시",
+                category: "가공품",
+                regionGroup: "충남",
+                region: "충청남도 서천군 한산면",
+                lat: 36.1118, lng: 126.8222,
+                icon: "fa-scroll", color: "#d97706",
+                geoBackground: "금강 하구의 연습한 기후 조건 덕분에 모시 풀 자생 및 실을 뽑아 베를 짜는 습도 조건이 완벽히 유지됩니다.",
+                features: "유네스코 인류무형문화유산으로 지정된 섬세함과 섬유가 견고하고 질기며 통기성이 뛰어납니다.",
+                season: "연중"
+            },
+            {
+                id: "a20",
+                regNo: "농산물 제83호",
+                authority: "농림축산식품부",
+                name: "부산대저토마토",
+                category: "농산물",
+                regionGroup: "경남",
+                region: "부산광역시 강서구 대저동",
+                lat: 35.1989, lng: 128.9772,
+                icon: "fa-apple-whole", color: "#ea580c",
+                geoBackground: "낙동강 하구 삼각주의 염분과 미네랄이 풍부한 퇴적 토양과 남해의 풍부한 햇살을 바탕으로 성장합니다.",
+                features: "'짭짤이 토마토'라는 별칭처럼 짭조름하면서도 단맛과 신맛이 오묘하게 조합된 단단한 프리미엄 토마토입니다.",
+                season: "2월 ~ 5월"
+            },
+
+            // ==================== 임산물 및 가공품 (산림청) ====================
+            {
+                id: "f1",
+                regNo: "임산물 제1호",
+                authority: "산림청",
+                name: "양양송이",
+                category: "임산물",
+                regionGroup: "강원",
+                region: "강원특별자치도 양양군",
+                lat: 38.0754, lng: 128.6189,
+                icon: "fa-tree", color: "#15803d",
+                geoBackground: "설악산 자락의 화강암 풍화토와 동해의 해풍, 수령 30년 이상의 적송(소나무) 숲이 이루는 완벽한 자생 환경입니다.",
+                features: "수분 함량이 적어 살이 단단하며 은은한 솔향이 매우 깊어 조선시대부터 으뜸으로 꼽혔습니다.",
+                season: "9월 ~ 10월"
+            },
+            {
+                id: "f2",
+                regNo: "임산물 제2호",
+                authority: "산림청",
+                name: "장흥표고버섯",
+                category: "임산물",
+                regionGroup: "전남",
+                region: "전라남도 장흥군",
+                lat: 34.6817, lng: 126.9069,
+                icon: "fa-stroopwafel", color: "#78350f",
+                geoBackground: "억불산 및 제암산의 신선한 산바람과 득량만의 해풍이 교차하는 참나무 원목 자연 재배지 환경입니다.",
+                features: "인공 톱밥이 아닌 전통 참나무 원목 재배 방식을 고수하여 도톰하고 쫄깃하며 버섯 향이 진합니다.",
+                season: "3월~5월 / 9월~11월"
+            },
+            {
+                id: "f3",
+                regNo: "임산물 제3호",
+                authority: "산림청",
+                name: "산청곶감",
+                category: "임산물",
+                regionGroup: "경남",
+                region: "경상남도 산청군",
+                lat: 35.4155, lng: 127.8735,
+                icon: "fa-apple-whole", color: "#c2410c",
+                geoBackground: "지리산 상봉에서 불어오는 차갑고 건조한 영하의 강바람이 밤낮으로 교차하며 감을 자연 건조시킵니다.",
+                features: "겉은 쫄깃하고 속은 주황빛 젤리처럼 촉촉하며 당도가 매우 높고 씨가 적습니다.",
+                season: "11월 ~ 1월"
+            },
+            {
+                id: "f4",
+                regNo: "임산물 제9호",
+                authority: "산림청",
+                name: "정안밤",
+                category: "임산물",
+                regionGroup: "충남",
+                region: "충청남도 공주시 정안면",
+                lat: 36.5688, lng: 127.1189,
+                icon: "fa-cookie", color: "#854d0e",
+                geoBackground: "차령산맥 자락의 알칼리성 토양과 적절한 기온차, 우수한 통풍 환경 속에서 밤나무 단지가 조성되었습니다.",
+                features: "육질이 딴딴하고 단맛이 강하며 저장성이 뛰어나 오래 보관해도 맛이 유지됩니다.",
+                season: "9월 ~ 10월"
+            },
+            {
+                id: "f5",
+                regNo: "임산물 제10호",
+                authority: "산림청",
+                name: "울릉도나물(삼나물/미역취)",
+                category: "임산물",
+                regionGroup: "경북",
+                region: "경상북도 울릉군",
+                lat: 37.4843, lng: 130.9056,
+                icon: "fa-leaf", color: "#047857",
+                geoBackground: "외딴 해양 섬 지형으로 화산 토양과 겨울철 많은 눈, 태평양 해풍의 영향으로 자생 산나물이 발달했습니다.",
+                features: "삼나물(눈개승마), 미역취 등 고유의 산나물로 은은한 고기 맛과 풍부한 섬유질, 청정 자연의 향을 갖췄습니다.",
+                season: "4월 ~ 6월"
+            },
+            {
+                id: "f6",
+                regNo: "임산물 제20호",
+                authority: "산림청",
+                name: "경산대추",
+                category: "임산물",
+                regionGroup: "경북",
+                region: "경상북도 경산시",
+                lat: 35.8251, lng: 128.7413,
+                icon: "fa-capsules", color: "#9f1239",
+                geoBackground: "금호강 유역의 비옥한 충적토와 일조량이 전국 최상위권이며 비가 적게 내리는 건조 기후 환경입니다.",
+                features: "대추 알이 굵고 과육이 매우 두꺼우며 당도가 높아 약용 및 건과용으로 널리 인정받습니다.",
+                season: "9월 ~ 10월"
+            },
+            {
+                id: "f7",
+                regNo: "임산물 제35호",
+                authority: "산림청",
+                name: "정선곤드레",
+                category: "임산물",
+                regionGroup: "강원",
+                region: "강원특별자치도 정선군",
+                lat: 37.3806, lng: 128.6608,
+                icon: "fa-seedling", color: "#166534",
+                geoBackground: "태백산맥 석회암 지대의 고랭지 경사지 토양에서 깨끗한 산이슬과 비옥한 자생 유기물을 먹고 자랍니다.",
+                features: "섬유질이 부드럽고 특유의 구수한 풍미가 뛰어나 곤드레밥 등 강원도 향토 음식의 주원료로 쓰입니다.",
+                season: "5월 ~ 6월"
+            },
+
+            // ==================== 수산물 및 가공품 (해양수산부 / 국립수산물품질관리원) ====================
+            {
+                id: "s1",
+                regNo: "수산물 제1호",
+                authority: "해양수산부",
+                name: "보성벌교꼬막",
+                category: "수산물",
+                regionGroup: "전남",
+                region: "전라남도 보성군 벌교읍",
+                lat: 34.8456, lng: 127.3622,
+                icon: "fa-water", color: "#0284c7",
+                geoBackground: "여자만의 오염되지 않은 미세한 모래가 섞이지 않은 입자 가득한 미생물 고운 갯벌 지질 조건을 갖추고 있습니다.",
+                features: "껍질에 21~22개의 부채꼴 간격 주름이 선명하며 핏물이 살짝 돌 정도로 살이 탱글탱글하고 찰진 맛이 일품입니다.",
+                season: "11월 ~ 3월"
+            },
+            {
+                id: "s2",
+                regNo: "수산물 제8호",
+                authority: "해양수산부",
+                name: "영덕대게",
+                category: "수산물",
+                regionGroup: "경북",
+                region: "경상북도 영덕군",
+                lat: 36.4109, lng: 129.3653,
+                icon: "fa-fish-fins", color: "#0369a1",
+                geoBackground: "동해 수심 200~400m 청정 해역의 영덕 왕돌초(왕돌짬) 주변 모래 자갈 바닥 환경에서 서식합니다.",
+                features: "다리가 대나무 마디처럼 길고 곧으며, 껍질이 얇고 속살이 밀도 있게 차 있어 씹을수록 달콤합니다.",
+                season: "11월 ~ 5월"
+            },
+            {
+                id: "s3",
+                regNo: "수산물 제10호",
+                authority: "해양수산부",
+                name: "완도전복",
+                category: "수산물",
+                regionGroup: "전남",
+                region: "전라남도 완도군",
+                lat: 34.3110, lng: 126.7550,
+                icon: "fa-water", color: "#0d9488",
+                geoBackground: "게르마늄이 풍부한 맥반석 해저 지층과 깨끗한 수질, 전복의 먹이인 다시마와 미역이 자생하는 최고 환경입니다.",
+                features: "단단하고 쫄깃한 식감과 영양이 풍부하여 한국 수산물 수출 및 보양식의 대명사입니다.",
+                season: "연중"
+            },
+            {
+                id: "s4",
+                regNo: "수산물 제11호",
+                authority: "해양수산부",
+                name: "진도홍주",
+                category: "가공품",
+                regionGroup: "전남",
+                region: "전라남도 진도군",
+                lat: 34.4862, lng: 126.2634,
+                icon: "fa-wine-glass", color: "#be123c",
+                geoBackground: "진도 고유의 약재인 지초(지치) 자생지와 쌀 생산 기반, 전통 증류 기술이 어우러진 섬 향토 술입니다.",
+                features: "지초에서 우러나오는 영롱한 붉은색과 특유의 그윽한 향이 인상적인 전통 증류주입니다.",
+                season: "연중"
+            },
+            {
+                id: "s5",
+                regNo: "수산물 제13호",
+                authority: "해양수산부",
+                name: "신안천일염",
+                category: "수산물",
+                regionGroup: "전남",
+                region: "전라남도 신안군",
+                lat: 34.8270, lng: 126.1050,
+                icon: "fa-cubes", color: "#0891b2",
+                geoBackground: "세계 5대 갯벌 중 하나인 신안 청정 갯벌 염전에서 일조량과 바람, 미네랄을 머금어 생산됩니다.",
+                features: "칼륨, 마그네슘 등 필수 미네랄 함량이 높고 쓴맛이 적어 김치와 장류의 맛을 한층 더해줍니다.",
+                season: "5월 ~ 10월"
+            },
+            {
+                id: "s6",
+                regNo: "수산물 제14호",
+                authority: "해양수산부",
+                name: "영광굴비",
+                category: "가공품",
+                regionGroup: "전남",
+                region: "전라남도 영광군 법성포",
+                lat: 35.3527, lng: 126.4489,
+                icon: "fa-fish", color: "#1e3a8a",
+                geoBackground: "법성포 구비길의 특이한 지형과 하늬바람(서풍)이 선사하는 일정한 습도 및 바람 건조 조건입니다.",
+                features: "100% 신안 천일염으로 섶간(염장)을 한 후 건조하여 살이 단단하고 고소한 풍미가 우수합니다.",
+                season: "10월 ~ 4월"
+            },
+            {
+                id: "s7",
+                regNo: "수산물 제16호",
+                authority: "해양수산부",
+                name: "기장미역",
+                category: "수산물",
+                regionGroup: "경남",
+                region: "부산광역시 기장군",
+                lat: 35.2447, lng: 129.2223,
+                icon: "fa-water", color: "#15803d",
+                geoBackground: "난류와 한류가 교차하는 기장 해역의 강한 물살과 풍부한 영양염류 청정 바다 환경입니다.",
+                features: "줄기가 단단하고 엽체가 두꺼워 오래 끓여도 국물이 뽀얗고 쫄깃한 식감이 유지됩니다.",
+                season: "12월 ~ 4월"
+            },
+            {
+                id: "s8",
+                regNo: "수산물 제19호",
+                authority: "해양수산부",
+                name: "제주옥돔",
+                category: "수산물",
+                regionGroup: "제주",
+                region: "제주특별자치도",
+                lat: 33.4996, lng: 126.5312,
+                icon: "fa-fish", color: "#e11d48",
+                geoBackground: "제주 근해 수심 100m 안팎의 깨끗한 암초 및 모래 해저 지질에서 수산물 가공 전통과 함께 채낚기로 수확합니다.",
+                features: "살이 흰색으로 단백하고 지방이 적당하며, 말려서 구우면 담백함과 감칠맛이 최고조에 달합니다.",
+                season: "11월 ~ 3월"
+            }
+        ];
+
+        // Global State
+        let map;
+        let markers = [];
+        let activeCategory = 'all';
+        let selectedRegion = 'all';
+        let searchQuery = '';
+        let sortMode = 'reg';
+        let selectedItem = null;
+
+        // Initialize Map
+        function initMap() {
+            // Center of South Korea
+            const centerLat = 36.1;
+            const centerLng = 127.8;
+
+            map = L.map('map', { zoomControl: false }).setView([centerLat, centerLng], 7);
+
+            L.control.zoom({ position: 'topleft' }).addTo(map);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 18,
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(map);
+
+            renderProducts();
+
+            // Reset Map View Listener
+            document.getElementById('reset-map-btn').addEventListener('click', () => {
+                map.flyTo([centerLat, centerLng], 7);
+                closeCard();
+            });
+        }
+
+        // Custom Marker Icon Generator
+        function createMarkerIcon(iconClass, color) {
+            return L.divIcon({
+                className: 'custom-map-pin',
+                html: `
+                    <div style="background-color: ${color};" class="w-7 h-7 rounded-full border-2 border-white shadow-md flex items-center justify-center text-white text-xs hover:scale-125 transition-transform cursor-pointer">
+                        <i class="fa-solid ${iconClass}"></i>
+                    </div>
+                `,
+                iconSize: [28, 28],
+                iconAnchor: [14, 14],
+                popupAnchor: [0, -14]
+            });
+        }
+
+        // Render Map Markers & Product List
+        function renderProducts() {
+            // Remove previous markers
+            markers.forEach(m => map.removeLayer(m.marker));
+            markers = [];
+
+            const container = document.getElementById('product-list');
+            container.innerHTML = '';
+
+            // Filter logic
+            let filtered = giDatabase.filter(item => {
+                const matchCat = activeCategory === 'all' || item.category === activeCategory;
+                const matchReg = selectedRegion === 'all' || item.regionGroup === selectedRegion;
+                const matchSearch = searchQuery === '' || 
+                                    item.name.includes(searchQuery) || 
+                                    item.region.includes(searchQuery) || 
+                                    item.geoBackground.includes(searchQuery) ||
+                                    item.features.includes(searchQuery);
+
+                return matchCat && matchReg && matchSearch;
+            });
+
+            // Sorting logic
+            if (sortMode === 'name') {
+                filtered.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+            } else if (sortMode === 'region') {
+                filtered.sort((a, b) => a.region.localeCompare(b.region, 'ko'));
+            }
+
+            // Update Total Count Badge
+            document.getElementById('total-count').textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-2xl mb-2"></i>
+                        <p class="text-xs">조건에 적합한 지리적 표시 특산물이 없습니다.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filtered.forEach(item => {
+                // Add Leaflet Marker
+                const icon = createMarkerIcon(item.icon, item.color);
+                const marker = L.marker([item.lat, item.lng], { icon: icon }).addTo(map);
+
+                marker.bindTooltip(`<b>${item.name}</b> <br><span style="font-size:11px; color:#64748b;">${item.region}</span>`, {
+                    direction: 'top',
+                    offset: [0, -8]
+                });
+
+                marker.on('click', () => {
+                    selectProduct(item);
+                });
+
+                markers.push({ id: item.id, marker: marker });
+
+                // Add List Item Card
+                const card = document.createElement('div');
+                const isSelected = selectedItem?.id === item.id;
+                card.className = `p-3 bg-white border border-slate-200 hover:border-emerald-500 rounded-xl cursor-pointer transition-all shadow-sm flex items-start space-x-3 group ${isSelected ? 'ring-2 ring-emerald-500 border-transparent bg-emerald-50/20' : ''}`;
+                card.onclick = () => selectProduct(item);
+
+                card.innerHTML = `
+                    <div style="background-color: ${item.color}18; color: ${item.color};" class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+                        <i class="fa-solid ${item.icon} text-sm"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold text-slate-800 text-xs sm:text-sm truncate">${item.name}</h3>
+                            <span class="text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">${item.regNo}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot text-slate-400 mr-1 text-[9px]"></i>${item.region}</p>
+                        <p class="text-[11px] text-slate-600 line-clamp-1 mt-1 leading-relaxed">${item.features}</p>
+                    </div>
+                `;
+
+                container.appendChild(card);
+            });
+        }
+
+        // Select Product & Highlight
+        function selectProduct(item) {
+            selectedItem = item;
+
+            map.flyTo([item.lat, item.lng], 9, { duration: 1.1 });
+
+            document.getElementById('card-badge').textContent = item.regNo;
+            document.getElementById('card-authority').textContent = item.authority;
+            document.getElementById('card-name').textContent = item.name;
+            document.getElementById('card-region').textContent = item.region;
+            document.getElementById('card-geo-bg').textContent = item.geoBackground;
+            document.getElementById('card-features').textContent = item.features;
+            document.getElementById('card-season').textContent = item.season;
+
+            // Visual box styling
+            const iconEl = document.getElementById('card-icon');
+            iconEl.className = `fa-solid ${item.icon} text-3xl lg:text-4xl mb-1`;
+            iconEl.style.color = item.color;
+
+            const box = document.getElementById('card-image-box');
+            box.style.backgroundColor = `${item.color}10`;
+            box.style.borderColor = `${item.color}30`;
+
+            document.getElementById('detail-card').classList.remove('hidden');
+
+            renderProducts();
+        }
+
+        // Close Detail View
+        function closeCard() {
+            document.getElementById('detail-card').classList.add('hidden');
+            selectedItem = null;
+            renderProducts();
+        }
+
+        // Event Setup
+        document.getElementById('close-card-btn').addEventListener('click', closeCard);
+
+        // Category Filter
+        document.getElementById('category-buttons').addEventListener('click', (e) => {
+            const btn = e.target.closest('.cat-btn');
+            if (!btn) return;
+
+            document.querySelectorAll('.cat-btn').forEach(b => {
+                b.className = "cat-btn bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 px-2.5 py-1 rounded-full font-medium whitespace-nowrap";
+            });
+            btn.className = "cat-btn bg-emerald-700 text-white px-2.5 py-1 rounded-full font-medium whitespace-nowrap shadow-sm";
+
+            activeCategory = btn.getAttribute('data-cat');
+            renderProducts();
+        });
+
+        // Region Filter
+        document.getElementById('region-select').addEventListener('change', (e) => {
+            selectedRegion = e.target.value;
+            renderProducts();
+        });
+
+        // Sort Filter
+        document.getElementById('sort-select').addEventListener('change', (e) => {
+            sortMode = e.target.value;
+            renderProducts();
+        });
+
+        // Search Input Handling
+        const searchInput = document.getElementById('search-input');
+        const clearBtn = document.getElementById('clear-search');
+
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value.trim();
+            if (searchQuery) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+            renderProducts();
+        });
+
+        clearBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            searchQuery = '';
+            clearBtn.classList.add('hidden');
+            renderProducts();
+        });
+
+        // App Start
+        window.onload = function() {
+            initMap();
+        };
+    </script>
+</body>
+</html>
